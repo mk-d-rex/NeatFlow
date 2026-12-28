@@ -1,4 +1,5 @@
 import json
+import sys
 from datetime import datetime
 from pathlib import Path
 from tkinter import Menu, filedialog, messagebox
@@ -32,7 +33,13 @@ class NeatFlowApp(ctk.CTk):
         self.minsize(740, 500)
         self.configure(fg_color="#0F1115")
 
-        self.config_path = Path(__file__).parent / "config.json"
+        if getattr(sys, "frozen", False):
+            app_dir = Path(sys.executable).parent
+        else:
+            app_dir = Path(__file__).parent
+
+        self.config_path = app_dir / "config.json"
+        
         self.observer: Observer | None = None
         self.organizer: FileOrganizer | None = None
         self.is_watching = False
