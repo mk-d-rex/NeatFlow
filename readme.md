@@ -8,10 +8,11 @@
 [![GUI](https://img.shields.io/badge/GUI-CustomTkinter-1F2937)](https://github.com/TomSchimansky/CustomTkinter)
 [![Filesystem](https://img.shields.io/badge/Engine-Watchdog-2E7D32)](https://github.com/gorakhargosh/watchdog)
 [![Database](https://img.shields.io/badge/Storage-SQLite3-003B57?logo=sqlite&logoColor=white)](https://www.sqlite.org/)
+[![Export](https://img.shields.io/badge/Export-CSV-16A34A)](https://docs.python.org/3/library/csv.html)
 [![Platform](https://img.shields.io/badge/Platform-Windows%2010%20%7C%2011-0078D6?logo=windows&logoColor=white)]()
 [![License](https://img.shields.io/badge/License-MIT-yellow.svg)](#license)
 
-*Eliminate digital clutter automatically using OS-level filesystem events, chunked cryptographic hashing, SQLite audit trails, and a modern dark-mode desktop interface.*
+*Eliminate digital clutter automatically using OS-level filesystem events, chunked cryptographic hashing, SQLite audit trails, custom destination routing, CSV reporting, and a modern dark-mode desktop interface.*
 
 [Key Features](#key-features) • [Architecture](#architecture--how-it-works) • [Installation](#installation) • [Usage Guide](#usage-guide) • [Configuration](#configuration-configjson) • [Database Schema](#database-schema-sqlite) • [Roadmap](#roadmap)
 
@@ -38,18 +39,14 @@
 * [Contributing](#contributing)
 * [License](#license)
 
----
-
 ## Overview
 
-**NeatFlow** is a cross-layer desktop utility built in Python that monitors high-churn directories (such as `Downloads`, `Desktop`, or project drop folders) in real time. Rather than relying on expensive polling loops or manual sorting scripts, NeatFlow hooks directly into the operating system's filesystem event queue via `watchdog`, classifies incoming files into customizable nested folder hierarchies (including dedicated programming-language folders like `Code/CPP`, `Code/Python`, and `Code/CSharp`), detects exact duplicates regardless of filename using **SHA-256 cryptographic hashing**, and records every action in a local **SQLite** database so users can safely revert a single move, roll back an entire batch, or export a complete audit report to **CSV**.
+**NeatFlow** is a cross-layer desktop utility built in Python that monitors high-churn directories (such as `Downloads`, `Desktop`, or project drop folders) in real time. Rather than relying on expensive polling loops or manual sorting scripts, NeatFlow hooks directly into the operating system's filesystem event queue via `watchdog`, classifies incoming files into customizable nested folder hierarchies (including dedicated programming-language folders like `Code/CPP`, `Code/Python`, and `Code/CSharp`) or user-defined **default destination paths** (such as `C:\Users\<You>\Documents`), detects exact duplicates regardless of filename using **SHA-256 cryptographic hashing**, and records every action in a local **SQLite** database so users can safely revert a single move, roll back an entire batch, or export a complete audit report to **CSV**.
 
 NeatFlow ships with both:
 
-1. **A Dark-Mode Desktop GUI (`app.py`)** designed for non-programmers, featuring a collapsible hamburger sidebar (`☰`), live metrics, real-time logs, a split-button Undo menu, a dynamic Category & Extension Manager, and one-click CSV history export.
+1. **A Dark-Mode Desktop GUI (`app.py`)** designed for non-programmers, featuring a collapsible hamburger sidebar (`☰`), live metrics, real-time logs, a split-button Undo menu, a tabbed **Settings** view (**Extensions** and **Destination Paths**), and one-click CSV history export.
 2. **A Lightweight Headless CLI (`watcher.py`)** for developers who want to run NeatFlow silently in a terminal or background shell.
-
----
 
 ## Problem Statement
 
@@ -57,11 +54,9 @@ Modern users, students, and developers regularly accumulate hundreds of unsorted
 
 1. **Manual Overhead & Clutter:** Finding specific files becomes slow and error-prone.
 2. **Wasted Disk Space:** Browsers silently save duplicate copies (`report.pdf`, `report (1).pdf`, `report_final.pdf`), wasting storage without alerting the user.
-3. **Unsafe Automation Scripts:** Basic file-moving scripts lack undo capability, accidentally overwrite files with colliding names, lock up on partial browser downloads (`.crdownload`, `.part`), or require editing source code to add new file types.
+3. **Unsafe Automation Scripts:** Basic file-moving scripts lack undo capability, accidentally overwrite files with colliding names, lock up on partial browser downloads (`.crdownload`, `.part`), or require editing source code to add new file types and destination folders.
 
 NeatFlow solves all three problems safely, locally, and with zero cloud dependency.
-
----
 
 ## Key Features
 
@@ -73,18 +68,19 @@ NeatFlow solves all three problems safely, locally, and with zero cloud dependen
 ### Cryptographic Duplicate Detection
 
 * **Content-Based Matching:** Computes **SHA-256** hashes using **8 KB chunked streaming** (`hashlib.sha256`), keeping memory usage constant even on multi-gigabyte videos or ISO files.
-* **Recursive Pre-Indexing:** On startup, scans all managed subfolders recursively (`rglob("*")`) so newly downloaded duplicates are caught even if the original file was sorted weeks ago.
+* **Recursive Pre-Indexing:** On startup, scans all managed subfolders and any configured custom destination paths recursively (`rglob("*")`) so newly downloaded duplicates are caught even if the original file was sorted weeks ago.
 * **Safe Quarantine:** Duplicates are moved to `_Duplicates/` rather than permanently deleted, preserving data integrity while tracking total wasted disk space.
 
-### Nested & Developer-Friendly Sorting
+### Nested Sorting & Custom Destination Paths
 
 * Ships with dedicated subfolders for programming languages (`Code/CPP`, `Code/C`, `Code/Python`, `Code/Java`, `Code/CSharp`, `Code/Web`, `Code/SQL_and_Data`) alongside general categories (`Documents`, `Images`, `Videos`, `Audio`, `Archives`, `Installers`).
 * Supports arbitrary nested custom paths (e.g., `College/Notes`, `Projects/Assets`, `Code/Rust`).
+* **Per-Category Custom Destination Paths:** Override where any built-in or custom category saves files via **Settings → Destination Paths** (for example, routing `Documents` directly to `C:\Users\<You>\Documents` instead of creating a subfolder inside `Downloads`).
 
 ### SQLite Persistence, Split-Button Undo & CSV Export
 
 * **Full Audit Trail:** Every `MOVED` and `DUPLICATE` operation is committed to `neatflow_history.db` with timestamp, original path, destination path, SHA-256 hash, file size, and undo state.
-* **Split-Button Rollback:** Click **Undo Last Move** for a single-step revert, or click the **`▾`** dropdown arrow to trigger **Undo All Moves...** (protected by a confirmation dialog).
+* **Split-Button Rollback:** Click **Undo Last Move** for a single-step revert, or click the **`▾`** dropdown arrow to trigger **Undo All Moves...** (protected by a confirmation dialog). Works seamlessly even across drives and custom destination folders.
 * **Persistent Across Restarts:** Because state lives in SQLite rather than RAM, you can close NeatFlow, reopen it the next day, and still undo previous moves.
 * **One-Click CSV Audit Export:** Export the entire `neatflow_history.db` action table from the sidebar (`☰` → **Export History (CSV)**) into a clean, timestamped, Excel-ready `.csv` file.
 
@@ -92,9 +88,9 @@ NeatFlow solves all three problems safely, locally, and with zero cloud dependen
 
 * **Collapsible Hamburger Sidebar (`☰`):** Switch smoothly between the **Dashboard**, **Settings**, and **Export History (CSV)** actions.
 * **Live Activity & Metrics:** Real-time cards displaying **Files Sorted**, **Duplicates Caught**, and **Duplicate Size (MB)** alongside a timestamped console log.
-* **Dynamic Settings Manager:** Create or delete custom categories and add/remove file extensions directly inside the UI. Changes save immediately to `config.json` and hot-reload into the active watcher thread without requiring a restart.
-
----
+* **Tabbed Settings Manager:**
+  * **Extensions Tab:** Create or delete custom categories and add/remove file extensions directly inside the UI. Changes save immediately to `config.json` and hot-reload into the active watcher thread without requiring a restart.
+  * **Destination Paths Tab:** Assign custom default folders to any built-in or newly created custom category with **Browse...**, or click **Reset** to return to the default subfolder inside the watched directory.
 
 ## Architecture & How It Works
 
@@ -106,7 +102,7 @@ NeatFlow separates concerns across four modular components so that file I/O, dat
 │   app.py (CustomTkinter GUI)   OR   watcher.py (Headless CLI)   │
 │   • Main UI Thread                  • Terminal Stdout           │
 │   • Thread-safe self.after(0, ...)                              │
-│   • Sidebar Navigation & CSV Export Dialog                      │
+│   • Sidebar Navigation, Tabbed Settings & CSV Export Dialog     │
 └───────────────────────────────┬─────────────────────────────────┘
                                 │ callbacks / commands
                                 ▼
@@ -123,7 +119,7 @@ NeatFlow separates concerns across four modular components so that file I/O, dat
 │   1. Cooldown check (ignores recently undone files for 3s)      │
 │   2. Chunked SHA-256 hash computation (8 KB buffers)            │
 │   3. Duplicate check against in-memory hash index               │
-│   4. Category lookup via config.json (supports nested paths)    │
+│   4. Category & custom path lookup via config.json              │
 │   5. Collision-safe atomic move via shutil.move()               │
 └───────────────────┬───────────────────────────┬─────────────────┘
                     │                           │
@@ -131,8 +127,8 @@ NeatFlow separates concerns across four modular components so that file I/O, dat
 ┌──────────────────────────────┐  ┌───────────────────────────────┐
 │   Persistence (history.py)   │  │     Rules (config.json)       │
 │   • SQLite3 database         │  │   • Category -> [extensions]  │
-│   • Log, query & rollback    │  │   • Hot-reloaded on save      │
-│   • CSV audit report export  │  │                               │
+│   • Log, query & rollback    │  │   • category_paths overrides  │
+│   • CSV audit report export  │  │   • Hot-reloaded on save      │
 └──────────────────────────────┘  └───────────────────────────────┘
 ```
 
@@ -144,10 +140,8 @@ NeatFlow separates concerns across four modular components so that file I/O, dat
 4. **Hashing:** Streams the file in 8 KB chunks to generate its SHA-256 digest.
 5. **Routing Decision:**
    * If the hash **exists** in `seen_hashes`, the file is moved to `_Duplicates/` with collision-safe renaming (e.g., `file (1).pdf`).
-   * Otherwise, its lowercase extension is matched against `config.json`, missing parent directories are created (`parents=True`), the file is moved, and its hash is indexed.
+   * Otherwise, its lowercase extension is matched against `config.json`. If a custom destination path exists in `category_paths`, it routes there; otherwise, it routes to `target_dir / category`. Missing parent directories are created (`parents=True`), the file is moved, and its hash is indexed.
 6. **Commit & Emit:** The action is written to `neatflow_history.db`, and a callback updates the UI log and stat cards on the main thread.
-
----
 
 ## Tech Stack
 
@@ -160,25 +154,21 @@ NeatFlow separates concerns across four modular components so that file I/O, dat
 | **Database** | `sqlite3` (stdlib) | Persistent action history and rollback state |
 | **Reporting / Export** | `csv` (stdlib) | Exporting SQLite audit logs to Excel-ready CSV |
 | **File Operations** | `pathlib`, `shutil` (stdlib) | Safe path resolution, nested mkdir, and moving |
-| **Configuration** | `json` (stdlib) | Human-readable, hot-reloadable rule storage |
-
----
+| **Configuration** | `json` (stdlib) | Human-readable, hot-reloadable rule and path storage |
 
 ## Project Structure
 
 ```text
 NeatFlow/
-├── app.py               # Dark-mode CustomTkinter GUI (Dashboard, Sidebar, Settings, CSV Export)
-├── organizer.py         # FileOrganizer engine, SHA-256 hashing, duplicate & undo logic
+├── app.py               # Dark-mode CustomTkinter GUI (Dashboard, Sidebar, Tabbed Settings, CSV Export)
+├── organizer.py         # FileOrganizer engine, SHA-256 hashing, custom path routing, duplicate & undo logic
 ├── history.py           # ActionHistory SQLite persistence & CSV export wrapper
 ├── watcher.py           # Optional standalone CLI entry point
-├── config.json          # Category-to-extension rules and reserved folder names
+├── config.json          # Category-to-extension rules, custom destination paths & reserved folder names
 ├── requirements.txt     # External Python dependencies
 ├── neatflow_history.db  # Auto-generated SQLite audit database (created on first run)
 └── README.md            # Project documentation
 ```
-
----
 
 ## Prerequisites
 
@@ -186,41 +176,43 @@ NeatFlow/
 * **OS:** Windows 10 / 11 recommended (also compatible with Linux/macOS with standard Python `tkinter` support).
 * **PowerShell** or **Command Prompt** (for virtual environment setup).
 
----
-
 ## Installation
 
 1. **Clone the repository**
+
    ```powershell
    git clone https://github.com/<your-username>/NeatFlow.git
    cd NeatFlow
    ```
 
 2. **Create and activate a virtual environment**
+
    ```powershell
    python -m venv .venv
    .venv\Scripts\Activate.ps1
    ```
+
    *(If PowerShell blocks script execution, run `Set-ExecutionPolicy -ExecutionPolicy RemoteSigned -Scope CurrentUser` once.)*
 
 3. **Install dependencies**
+
    ```powershell
    pip install -r requirements.txt
    ```
 
    Contents of `requirements.txt`:
+
    ```text
    watchdog
    customtkinter
    ```
-
----
 
 ## Usage Guide
 
 ### 1. Desktop GUI Mode (Recommended)
 
 Start the desktop application:
+
 ```powershell
 python app.py
 ```
@@ -231,10 +223,15 @@ python app.py
   * Click **Undo Last Move** to restore the most recent file to its original location.
   * Click the **`▾`** arrow beside it and choose **Undo All Moves...** to restore every pending file after confirming the prompt.
 * **Managing Categories & Extensions:**
-  * Click the **`☰`** hamburger icon in the top-left corner to open the sidebar, then select **Settings**.
+  * Click the **`☰`** hamburger icon in the top-left corner to open the sidebar, then select **Settings → Extensions**.
   * **Add Category:** Enter a name (flat like `Music` or nested like `College/Notes`) and click **+ Add Category**.
-  * **Delete Category:** Select a category from the dropdown and click **Delete Selected** (removes the rule from `config.json` without deleting files already on disk).
+  * **Delete Category:** Select a category from the dropdown and click **Delete Selected** (removes the rule and any assigned custom path from `config.json` without deleting files already on disk).
   * **Add / Remove Extensions:** Select a category, type an extension (e.g., `.pkt` or `rust`), and press `Enter` or click **+ Add Extension**. Existing extensions appear as cards with a **Remove** button.
+* **Setting Custom Default Destination Paths:**
+  * Open **Settings → Destination Paths**.
+  * Every built-in and custom category appears with its current target path (defaults to `(Default subfolder in watched folder)`).
+  * Click **Browse...** beside any category (e.g., `Documents` → `C:\Users\<You>\Documents`) to route matching files directly there.
+  * Click **Reset** to revert a category back to creating a subfolder inside the watched directory.
 * **Exporting History to CSV:**
   * Open the **`☰`** sidebar and click **Export History (CSV)**.
   * Choose a destination path (defaults to `neatflow_history_YYYYMMDD_HHMMSS.csv`). The exported file opens cleanly in Microsoft Excel, Google Sheets, or any spreadsheet viewer.
@@ -242,16 +239,16 @@ python app.py
 ### 2. Headless CLI Mode
 
 For lightweight terminal usage without a GUI:
+
 ```powershell
 python watcher.py "E:\Path\To\TestFolder"
 ```
-If no path argument is supplied, it defaults to your user `Downloads` folder. Press `Ctrl+C` to stop monitoring cleanly.
 
----
+If no path argument is supplied, it defaults to your user `Downloads` folder. Press `Ctrl+C` to stop monitoring cleanly.
 
 ## Configuration (`config.json`)
 
-NeatFlow reads and writes all sorting rules to `config.json`. You can edit this file directly or manage it through the **Settings** tab in the UI:
+NeatFlow reads and writes all sorting rules and custom destination overrides to `config.json`. You can edit this file directly or manage it through the **Settings** tab in the UI:
 
 ```json
 {
@@ -270,6 +267,7 @@ NeatFlow reads and writes all sorting rules to `config.json`. You can edit this 
     "Code/Web": [".html", ".htm", ".css", ".js", ".ts", ".jsx", ".tsx", ".json", ".xml"],
     "Code/SQL_and_Data": [".sql", ".db", ".sqlite", ".yaml", ".yml", ".toml"]
   },
+  "category_paths": {},
   "duplicates_folder": "_Duplicates",
   "others_folder": "Others"
 }
@@ -278,10 +276,9 @@ NeatFlow reads and writes all sorting rules to `config.json`. You can edit this 
 | Key | Description |
 | :--- | :--- |
 | `categories` | Maps target folder paths (supports `/` for nested folders) to lists of lowercase file extensions. |
+| `category_paths` | Optional mapping of category names to absolute custom destination directories (overrides the default subfolder). |
 | `duplicates_folder` | Quarantine folder where exact SHA-256 duplicates are moved. |
 | `others_folder` | Fallback folder for files whose extensions do not match any configured category. |
-
----
 
 ## Database Schema (SQLite)
 
@@ -303,17 +300,14 @@ CREATE TABLE IF NOT EXISTS actions (
 When exported to CSV via **Export History (CSV)**, the columns are formatted as:
 `ID, Timestamp, Status, Original Path, New Path, SHA-256 Hash, Size (Bytes), Undone`
 
----
-
 ## Safety & Edge-Case Handling
 
-* **Collision-Safe Renaming:** If `notes.pdf` already exists in `Documents/`, NeatFlow automatically renames the incoming file to `notes (1).pdf` instead of overwriting it.
+* **Collision-Safe Renaming:** If `notes.pdf` already exists in `Documents/` (or a custom destination folder), NeatFlow automatically renames the incoming file to `notes (1).pdf` instead of overwriting it.
+* **Race-Condition Protection:** Wraps `shutil.move()` in a `try...except FileNotFoundError` guard so duplicate filesystem events fired simultaneously during startup or live watching safely exit without crashing the UI callback.
 * **Undo Re-Sort Loop Prevention:** When a file is undone and moved back to the watched folder, NeatFlow registers its path in `recently_undone` with a 3-second cooldown so `watchdog` does not immediately re-sort it.
 * **File Lock Protection:** Catches `PermissionError` gracefully if a file is currently open in another program (e.g., Word or an installer) and logs a `[SKIP]` message instead of crashing.
 * **Thread-Safe UI Updates:** Background `watchdog` events never mutate `tkinter` widgets directly; all updates are marshaled to the main GUI thread via `self.after(0, update)`.
 * **Invalid Windows Characters:** The custom category creator validates input against reserved characters (`: * ? " < > |`) before writing to `config.json`.
-
----
 
 ## Troubleshooting
 
@@ -325,23 +319,20 @@ When exported to CSV via **Export History (CSV)**, the columns are formatted as:
 | Newly added extension isn't sorting | Ensure there are no spaces in the extension and that it isn't already assigned to another category. |
 | CSV export saves 0 rows | Ensure at least one file has been processed (sorted or quarantined) before exporting history. |
 
----
-
 ## Roadmap
 
-- [x] Real-time directory monitoring with `watchdog`
-- [x] Chunked SHA-256 duplicate detection and quarantine
-- [x] Nested programming-language category sorting
-- [x] SQLite action history and persistent Undo Last Move / Undo All split button
-- [x] Dark-mode `CustomTkinter` GUI with collapsible hamburger sidebar
-- [x] Dynamic Custom Category & Extension Manager with live config hot-reload
-- [x] Export SQLite audit history to Excel-ready CSV
-- [ ] Dry-Run (Preview Sort) mode before moving files
-- [ ] Duplicate Cleanup Manager with safe Recycle Bin deletion (`send2trash`)
-- [ ] System tray minimization (`pystray`) and Windows toast notifications
-- [ ] Standalone `.exe` executable build via PyInstaller
-
----
+* [x] Real-time directory monitoring with `watchdog`
+* [x] Chunked SHA-256 duplicate detection and quarantine
+* [x] Nested programming-language category sorting
+* [x] SQLite action history and persistent Undo Last Move / Undo All split button
+* [x] Dark-mode `CustomTkinter` GUI with collapsible hamburger sidebar
+* [x] Dynamic Custom Category & Extension Manager with live config hot-reload
+* [x] Export SQLite audit history to Excel-ready CSV
+* [x] Custom per-category default destination paths (`Settings → Destination Paths`)
+* [ ] Dry-Run (Preview Sort) mode before moving files
+* [ ] Duplicate Cleanup Manager with safe Recycle Bin deletion (`send2trash`)
+* [ ] System tray minimization (`pystray`) and Windows toast notifications
+* [ ] Standalone `.exe` executable build via PyInstaller
 
 ## Contributing
 
@@ -352,8 +343,6 @@ Contributions, bug reports, and feature ideas are welcome!
 3. Commit your changes: `git commit -m "Add your feature"`
 4. Push to the branch: `git push origin feature/your-feature-name`
 5. Open a Pull Request.
-
----
 
 ## License
 
