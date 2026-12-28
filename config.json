@@ -1,0 +1,20 @@
+{
+  "categories": {
+    "Documents": [".pdf", ".docx", ".doc", ".txt", ".pptx", ".xlsx", ".csv", ".md"],
+    "Images": [".jpg", ".jpeg", ".png", ".gif", ".webp", ".svg"],
+    "Videos": [".mp4", ".mkv", ".avi", ".mov"],
+    "Audio": [".mp3", ".wav", ".flac", ".aac"],
+    "Archives": [".zip", ".rar", ".7z", ".tar", ".gz"],
+    "Installers": [".exe", ".msi"],
+    "Code/CPP": [".cpp", ".cc", ".cxx", ".hpp", ".hh", ".h"],
+    "Code/C": [".c"],
+    "Code/Python": [".py", ".ipynb", ".pyw"],
+    "Code/Java": [".java", ".jar", ".class"],
+    "Code/CSharp": [".cs", ".unity", ".prefab"],
+    "Code/Web": [".html", ".htm", ".css", ".js", ".ts", ".jsx", ".tsx", ".json", ".xml"],
+    "Code/SQL_and_Data": [".sql", ".db", ".sqlite", ".yaml", ".yml", ".toml"],
+    "ISO": [".iso"]
+  },
+  "duplicates_folder": "_Duplicates",
+  "others_folder": "Others"
+}
