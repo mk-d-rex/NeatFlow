@@ -2,6 +2,7 @@ import hashlib
 import json
 import shutil
 import time
+import re
 from pathlib import Path
 from typing import Callable, Optional
 from history import ActionHistory
@@ -135,8 +136,8 @@ class FileOrganizer:
             )
             return
 
-        # Category sorting
-        category = self._get_category(file_path.suffix)
+        # Priority: 1. Keyword match on filename -> 2. Extension fallback
+        category = self._get_keyword_category(file_path.name) or self._get_category(file_path.suffix)
         custom_path = self.config.get("category_paths", {}).get(category)
         if custom_path:
             dest_dir = Path(custom_path)
@@ -223,3 +224,22 @@ class FileOrganizer:
 
         self._emit("UNDONE", f"Restored {len(restored)} file(s) to their original locations.")
         return restored
+
+    def _get_keyword_category(self, filename: str) -> Optional[str]:
+        """Matches keywords as whole words (ignoring underscores/hyphens/dots)."""
+        # Replace separators with spaces so 'CS_GATE2027_Syllabus' -> 'cs gate2027 syllabus'
+        normalized = re.sub(r"[_\-\.\(\)\[\]]+", " ", filename.lower())
+        tokens = set(normalized.split())
+
+        for keyword, category in self.config.get("keyword_rules", {}).items():
+            kw = re.sub(r"[_\-\.\(\)\[\]]+", " ", keyword.strip().lower()).strip()
+            if not kw:
+                continue
+            # Multi-word keyword (e.g. "question paper"): phrase match with word boundaries
+            if " " in kw:
+                if re.search(rf"\b{re.escape(kw)}\b", normalized):
+                    return category
+            # Single-word keyword (e.g. "lab"): exact token match only
+            elif kw in tokens:
+                return category
+        return None

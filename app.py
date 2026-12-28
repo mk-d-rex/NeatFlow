@@ -356,6 +356,51 @@ class NeatFlowApp(ctk.CTk):
         ext_tab = self.settings_tabs.add("Extensions")
         paths_tab = self.settings_tabs.add("Destination Paths")
 
+        kw_tab = self.settings_tabs.add("Keywords")
+
+        # ---------- Tab 3: Keyword-Based Rules ----------
+        kw_card = ctk.CTkFrame(kw_tab, fg_color="#1A1D24", corner_radius=10)
+        kw_card.pack(fill="x", padx=12, pady=(10, 10))
+
+        kw_row = ctk.CTkFrame(kw_card, fg_color="transparent")
+        kw_row.pack(fill="x", padx=16, pady=12)
+
+        ctk.CTkLabel(kw_row, text="If filename contains:", text_color="#D1D5DB").pack(side="left", padx=(0, 8))
+        self.new_kw_var = ctk.StringVar()
+        self.new_kw_entry = ctk.CTkEntry(
+            kw_row,
+            textvariable=self.new_kw_var,
+            placeholder_text="e.g. resume, invoice, gate",
+            fg_color="#0F1115",
+            border_color="#2D3340",
+            width=180,
+            height=34,
+        )
+        self.new_kw_entry.pack(side="left", padx=(0, 12))
+
+        ctk.CTkLabel(kw_row, text="→ Move to:", text_color="#D1D5DB").pack(side="left", padx=(0, 8))
+        self.new_kw_cat_var = ctk.StringVar()
+        self.new_kw_cat_entry = ctk.CTkEntry(
+            kw_row,
+            textvariable=self.new_kw_cat_var,
+            placeholder_text="e.g. College/Notes",
+            fg_color="#0F1115",
+            border_color="#2D3340",
+            width=170,
+            height=34,
+        )
+        self.new_kw_cat_entry.pack(side="left", padx=(0, 10))
+        self.new_kw_cat_entry.bind("<Return>", lambda _: self.add_keyword_rule())
+
+        ctk.CTkButton(
+            kw_row, text="+ Add Rule", width=110, height=34,
+            fg_color="#16A34A", hover_color="#15803D", command=self.add_keyword_rule,
+        ).pack(side="left")
+
+        self.kw_list_frame = ctk.CTkScrollableFrame(kw_tab, fg_color="#0F1115", corner_radius=8)
+        self.kw_list_frame.pack(fill="both", expand=True, padx=12, pady=(4, 10))
+        self._render_keyword_rules()
+
         # ---------- Tab 1: Categories & Extensions ----------
         control_card = ctk.CTkFrame(ext_tab, fg_color="#1A1D24", corner_radius=10)
         control_card.pack(fill="x", padx=12, pady=(10, 10))
@@ -761,6 +806,64 @@ class NeatFlowApp(ctk.CTk):
         self.toggle_btn.configure(text="Start Organizing", fg_color="#DC2626", hover_color="#B91C1C")
         self.status_badge.configure(text="● Idle", text_color="#9CA3AF")
         self._append_log("Monitoring stopped.")
+
+    def _render_keyword_rules(self):
+        for widget in self.kw_list_frame.winfo_children():
+            widget.destroy()
+
+        rules = self.config_data.setdefault("keyword_rules", {})
+        if not rules:
+            ctk.CTkLabel(
+                self.kw_list_frame,
+                text="No keyword rules yet. Add one above (e.g. 'resume' → 'Documents/Resumes').",
+                text_color="#6B7280",
+            ).pack(pady=20)
+            return
+
+        for keyword, category in rules.items():
+            row = ctk.CTkFrame(self.kw_list_frame, fg_color="#1A1D24", corner_radius=8)
+            row.pack(fill="x", padx=6, pady=4)
+
+            ctk.CTkLabel(
+                row,
+                text=f'"{keyword}"  →  {category}',
+                anchor="w",
+                font=ctk.CTkFont(family="Consolas", size=13, weight="bold"),
+                text_color="#F5F7FA",
+            ).pack(side="left", padx=14, pady=10)
+
+            ctk.CTkButton(
+                row, text="Remove", width=80, height=28,
+                fg_color="#7F1D1D", hover_color="#991B1B",
+                command=lambda k=keyword: self.remove_keyword_rule(k),
+            ).pack(side="right", padx=12, pady=8)
+
+    def add_keyword_rule(self):
+        keyword = self.new_kw_var.get().strip().lower()
+        category = self.new_kw_cat_var.get().strip().replace("\\", "/").strip("/")
+        if not keyword or not category:
+            messagebox.showwarning("Missing Input", "Enter both a keyword and a target category.")
+            return
+
+        invalid_chars = set(':*?"<>|')
+        if any(ch in invalid_chars for ch in category):
+            messagebox.showwarning("Invalid Category", "Folder names cannot contain : * ? \" < > |")
+            return
+
+        self.config_data.setdefault("keyword_rules", {})[keyword] = category
+        self._save_config()
+        self.new_kw_var.set("")
+        self.new_kw_cat_var.set("")
+        self._render_keyword_rules()
+        self._append_log(f'[SETTINGS] Keyword rule added: "{keyword}" -> {category}')
+
+    def remove_keyword_rule(self, keyword: str):
+        rules = self.config_data.setdefault("keyword_rules", {})
+        if keyword in rules:
+            del rules[keyword]
+            self._save_config()
+            self._render_keyword_rules()
+            self._append_log(f'[SETTINGS] Removed keyword rule: "{keyword}"')
 
     def clear_log(self):
         self.log_box.configure(state="normal")
