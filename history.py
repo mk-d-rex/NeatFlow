@@ -1,4 +1,5 @@
 import sqlite3
+import csv
 from datetime import datetime
 from pathlib import Path
 from typing import Optional
@@ -87,3 +88,41 @@ class ActionHistory:
                 """
             ).fetchall()
             return [dict(row) for row in rows]
+
+    def export_to_csv(self, output_path: Path) -> int:
+        """Exports the entire action history table to a CSV file. Returns row count."""
+        with self._connect() as conn:
+            conn.row_factory = sqlite3.Row
+            rows = conn.execute(
+                """
+                SELECT id, timestamp, status, original_path, new_path, sha256_hash, size_bytes, undone
+                FROM actions
+                ORDER BY id DESC
+                """
+            ).fetchall()
+
+        with open(output_path, "w", newline="", encoding="utf-8") as f:
+            writer = csv.writer(f)
+            writer.writerow([
+                "ID",
+                "Timestamp",
+                "Status",
+                "Original Path",
+                "New Path",
+                "SHA-256 Hash",
+                "Size (Bytes)",
+                "Undone",
+            ])
+            for row in rows:
+                writer.writerow([
+                    row["id"],
+                    row["timestamp"],
+                    row["status"],
+                    row["original_path"],
+                    row["new_path"],
+                    row["sha256_hash"],
+                    row["size_bytes"],
+                    "Yes" if row["undone"] else "No",
+                ])
+
+        return len(rows)

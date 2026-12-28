@@ -130,6 +130,16 @@ class NeatFlowApp(ctk.CTk):
         )
         self.nav_settings_btn.pack(fill="x", padx=12, pady=4)
 
+        ctk.CTkButton(
+            self.sidebar,
+            text="Export History (CSV)",
+            anchor="w",
+            height=38,
+            fg_color="transparent",
+            hover_color="#2B313E",
+            command=self.export_history_csv,
+        ).pack(fill="x", padx=12, pady=(16, 4))
+
         # Page container
         self.content_area = ctk.CTkFrame(self.body, fg_color="transparent")
         self.content_area.pack(side="left", fill="both", expand=True)
@@ -432,7 +442,7 @@ class NeatFlowApp(ctk.CTk):
             corner_radius=10,
         )
         self.ext_list_frame.pack(fill="both", expand=True, padx=24, pady=(0, 20))
-        
+
     def _render_extensions_list(self):
         for widget in self.ext_list_frame.winfo_children():
             widget.destroy()
@@ -609,6 +619,33 @@ class NeatFlowApp(ctk.CTk):
                 self.dup_label.configure(text=str(self.dup_count))
                 mb = self.saved_bytes / (1024 * 1024)
                 self.saved_label.configure(text=f"{mb:.2f} MB")
+
+    def export_history_csv(self):
+        if self.organizer is None:
+            target_dir = Path(self.folder_var.get()).resolve()
+            self.organizer = FileOrganizer(
+                target_dir, self.config_path, on_event=self.handle_organizer_event
+            )
+
+        default_name = f"neatflow_history_{datetime.now().strftime('%Y%m%d_%H%M%S')}.csv"
+        save_path = filedialog.asksaveasfilename(
+            title="Export History to CSV",
+            defaultextension=".csv",
+            initialfile=default_name,
+            filetypes=[("CSV files", "*.csv"), ("All files", "*.*")],
+        )
+        if not save_path:
+            return
+
+        try:
+            count = self.organizer.history.export_to_csv(Path(save_path))
+            self._append_log(f"[EXPORT] Saved {count} record(s) to {save_path}")
+            messagebox.showinfo(
+                "Export Complete",
+                f"Exported {count} action record(s) to:\n{save_path}",
+            )
+        except Exception as exc:
+            messagebox.showerror("Export Failed", f"Could not export CSV:\n{exc}")
 
     def undo_all_actions(self):
         if self.organizer is None:

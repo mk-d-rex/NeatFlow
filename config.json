@@ -89,12 +89,6 @@
     ],
     "ISO": [
       ".iso"
-    ],
-    "Custom/ABC": [
-      ".abc"
-    ],
-    "Custom/XYZ": [
-      ".xyz"
     ]
   },
   "duplicates_folder": "_Duplicates",
