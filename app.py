@@ -1,4 +1,5 @@
 from datetime import datetime
+from tkinter import Menu, filedialog, messagebox
 from pathlib import Path
 from tkinter import filedialog
 import customtkinter as ctk
@@ -33,6 +34,7 @@ class NeatFlowApp(ctk.CTk):
 
         self.config_path = Path(__file__).parent / "config.json"
         self.observer: Observer | None = None
+        self.organizer: FileOrganizer | None = None
         self.is_watching = False
 
         self.moved_count = 0
@@ -97,7 +99,7 @@ class NeatFlowApp(ctk.CTk):
             command=self.browse_folder,
         ).pack(side="left")
 
-        # Controls row
+        # Controls row (Start/Stop + Undo + Clear Log)
         controls = ctk.CTkFrame(self, fg_color="transparent")
         controls.pack(fill="x", padx=24, pady=10)
 
@@ -111,6 +113,51 @@ class NeatFlowApp(ctk.CTk):
             command=self.toggle_monitoring,
         )
         self.toggle_btn.pack(side="left", fill="x", expand=True, padx=(0, 10))
+
+        # Split button container: Undo Last Move + Dropdown Arrow
+        undo_group = ctk.CTkFrame(controls, fg_color="transparent")
+        undo_group.pack(side="left", padx=(0, 10))
+
+        self.undo_btn = ctk.CTkButton(
+            undo_group,
+            text="Undo",
+            width=125,
+            height=40,
+            corner_radius=6,
+            font=ctk.CTkFont(size=13, weight="bold"),
+            fg_color="#1E3A8A",
+            hover_color="#1D4ED8",
+            command=self.undo_last_action,
+        )
+        self.undo_btn.pack(side="left")
+
+        self.undo_menu_btn = ctk.CTkButton(
+            undo_group,
+            text="▾",
+            width=30,
+            height=40,
+            corner_radius=6,
+            font=ctk.CTkFont(size=14, weight="bold"),
+            fg_color="#1E3A8A",
+            hover_color="#1D4ED8",
+            command=self.show_undo_menu,
+        )
+        self.undo_menu_btn.pack(side="left", padx=(1, 0))
+
+        # Popup menu attached to the dropdown arrow
+        self.undo_menu = Menu(
+            self,
+            tearoff=0,
+            bg="#1A1D24",
+            fg="#F5F7FA",
+            activebackground="#1D4ED8",
+            activeforeground="#FFFFFF",
+            bd=0,
+            font=("Segoe UI", 10),
+        )
+        self.undo_menu.add_command(label="Undo Last Move", command=self.undo_last_action)
+        self.undo_menu.add_separator()
+        self.undo_menu.add_command(label="Undo All Moves...", command=self.undo_all_actions)
 
         ctk.CTkButton(
             controls,
@@ -180,7 +227,6 @@ class NeatFlowApp(ctk.CTk):
         self.log_box.configure(state="disabled")
 
     def handle_organizer_event(self, status: str, message: str, size_bytes: int):
-        # Thread-safe UI update from watchdog thread
         def update():
             if status == "MOVED":
                 self.moved_count += 1
@@ -194,6 +240,61 @@ class NeatFlowApp(ctk.CTk):
             self._append_log(f"[{status}] {message}")
 
         self.after(0, update)
+
+    def undo_last_action(self):
+        if self.organizer is None:
+            target_dir = Path(self.folder_var.get()).resolve()
+            self.organizer = FileOrganizer(
+                target_dir, self.config_path, on_event=self.handle_organizer_event
+            )
+        action = self.organizer.undo_last_move()
+        if action:
+            if action["status"] == "MOVED" and self.moved_count > 0:
+                self.moved_count -= 1
+                self.moved_label.configure(text=str(self.moved_count))
+            elif action["status"] == "DUPLICATE" and self.dup_count > 0:
+                self.dup_count -= 1
+                self.saved_bytes = max(0, self.saved_bytes - action["size_bytes"])
+                self.dup_label.configure(text=str(self.dup_count))
+                mb = self.saved_bytes / (1024 * 1024)
+                self.saved_label.configure(text=f"{mb:.2f} MB")
+
+    def show_undo_menu(self):
+        x = self.undo_btn.winfo_rootx()
+        y = self.undo_btn.winfo_rooty() + self.undo_btn.winfo_height() + 2
+        self.undo_menu.tk_popup(x, y)
+
+    def undo_all_actions(self):
+        if self.organizer is None:
+            target_dir = Path(self.folder_var.get()).resolve()
+            self.organizer = FileOrganizer(
+                target_dir, self.config_path, on_event=self.handle_organizer_event
+            )
+
+        pending = self.organizer.history.get_all_pending_actions()
+        if not pending:
+            self._append_log("[INFO] Nothing to undo.")
+            return
+
+        confirmed = messagebox.askyesno(
+            "Undo All Moves",
+            f"Restore all {len(pending)} file(s) back to their original locations?",
+        )
+        if not confirmed:
+            return
+
+        restored = self.organizer.undo_all_moves()
+        for action in restored:
+            if action["status"] == "MOVED" and self.moved_count > 0:
+                self.moved_count -= 1
+            elif action["status"] == "DUPLICATE" and self.dup_count > 0:
+                self.dup_count -= 1
+                self.saved_bytes = max(0, self.saved_bytes - action["size_bytes"])
+
+        self.moved_label.configure(text=str(self.moved_count))
+        self.dup_label.configure(text=str(self.dup_count))
+        mb = self.saved_bytes / (1024 * 1024)
+        self.saved_label.configure(text=f"{mb:.2f} MB")
 
     def toggle_monitoring(self):
         if self.is_watching:

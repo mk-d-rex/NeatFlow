@@ -4,6 +4,7 @@ import shutil
 import time
 from pathlib import Path
 from typing import Callable, Optional
+from history import ActionHistory
 
 TEMP_EXTENSIONS = {".crdownload", ".part", ".tmp"}
 
@@ -40,12 +41,15 @@ class FileOrganizer:
         self,
         target_dir: Path,
         config_path: Path,
+        db_path: Optional[Path] = None,
         on_event: Optional[Callable[[str, str, int], None]] = None,
     ):
         self.target_dir = target_dir
         self.config = load_config(config_path)
         self.seen_hashes: dict[str, Path] = {}
         self.on_event = on_event  # callback(status, message, size_bytes)
+        self.history = ActionHistory(db_path or (config_path.parent / "neatflow_history.db"))
+        self.recently_undone: dict[str, float] = {}
         self._index_existing_files()
 
     def _emit(self, status: str, message: str, size_bytes: int = 0) -> None:
@@ -86,6 +90,12 @@ class FileOrganizer:
         if file_path.parent != self.target_dir:
             return
 
+        # Prevent watchdog from immediately re-sorting a file we just undid
+        resolved = str(file_path.resolve())
+        undone_time = self.recently_undone.get(resolved)
+        if undone_time and (time.time() - undone_time) < 3.0:
+            return
+
         time.sleep(0.5)
         if not file_path.exists():
             return
@@ -102,11 +112,13 @@ class FileOrganizer:
             dup_dir = self.target_dir / self.config["duplicates_folder"]
             dup_dir.mkdir(parents=True, exist_ok=True)
             dest = get_unique_destination(dup_dir, file_path.name)
+            original_path = file_path.resolve()
             shutil.move(str(file_path), str(dest))
-            original = self.seen_hashes[file_hash].name
+            self.history.log_action("DUPLICATE", original_path, dest.resolve(), file_hash, file_size)
+            original_name = self.seen_hashes[file_hash].name
             self._emit(
                 "DUPLICATE",
-                f"{file_path.name} -> {self.config['duplicates_folder']}/{dest.name} (matches {original})",
+                f"{file_path.name} -> {self.config['duplicates_folder']}/{dest.name} (matches {original_name})",
                 file_size,
             )
             return
@@ -116,11 +128,76 @@ class FileOrganizer:
         dest_dir = self.target_dir / category
         dest_dir.mkdir(parents=True, exist_ok=True)
         dest = get_unique_destination(dest_dir, file_path.name)
+        original_path = file_path.resolve()
         shutil.move(str(file_path), str(dest))
         self.seen_hashes[file_hash] = dest
+        self.history.log_action("MOVED", original_path, dest.resolve(), file_hash, file_size)
         self._emit("MOVED", f"{file_path.name} -> {category}/{dest.name}", file_size)
+
+    def undo_last_move(self) -> Optional[dict]:
+        """Restores the most recently moved or quarantined file from SQLite history."""
+        action = self.history.get_last_action()
+        if not action:
+            self._emit("INFO", "Nothing to undo.")
+            return None
+
+        src = Path(action["new_path"])
+        dest = Path(action["original_path"])
+
+        if not src.exists():
+            self.history.mark_undone(action["id"])
+            self._emit("SKIP", f"Cannot undo; file no longer exists: {src.name}")
+            return None
+
+        dest.parent.mkdir(parents=True, exist_ok=True)
+        if dest.exists():
+            dest = get_unique_destination(dest.parent, dest.name)
+
+        # Mark as recently undone before moving back so watchdog ignores it
+        self.recently_undone[str(dest.resolve())] = time.time()
+        shutil.move(str(src), str(dest))
+        self.history.mark_undone(action["id"])
+
+        # Remove hash only if it was an original move (not a duplicate)
+        if action["status"] == "MOVED":
+            self.seen_hashes.pop(action["sha256_hash"], None)
+
+        self._emit("UNDONE", f"Restored {src.name} -> {dest.parent.name}/{dest.name}", action["size_bytes"])
+        return action
 
     def sort_existing(self) -> None:
         for item in list(self.target_dir.iterdir()):
             if item.is_file():
                 self.process_file(item)
+
+    def undo_all_moves(self) -> list[dict]:
+        """Restores all un-undone actions in reverse chronological order."""
+        actions = self.history.get_all_pending_actions()
+        if not actions:
+            self._emit("INFO", "Nothing to undo.")
+            return []
+
+        restored = []
+        for action in actions:
+            src = Path(action["new_path"])
+            dest = Path(action["original_path"])
+
+            if not src.exists():
+                self.history.mark_undone(action["id"])
+                continue
+
+            dest.parent.mkdir(parents=True, exist_ok=True)
+            if dest.exists():
+                dest = get_unique_destination(dest.parent, dest.name)
+
+            self.recently_undone[str(dest.resolve())] = time.time()
+            shutil.move(str(src), str(dest))
+            self.history.mark_undone(action["id"])
+
+            if action["status"] == "MOVED":
+                self.seen_hashes.pop(action["sha256_hash"], None)
+
+            restored.append(action)
+
+        self._emit("UNDONE", f"Restored {len(restored)} file(s) to their original locations.")
+        return restored
