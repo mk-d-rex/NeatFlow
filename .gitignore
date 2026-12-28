@@ -1,0 +1,29 @@
+# Virtual environment
+.venv/
+venv/
+env/
+
+# Python cache / compiled files
+__pycache__/
+*.py[cod]
+*$py.class
+
+# Local runtime database & exported reports
+*.db
+*.sqlite
+*.sqlite3
+*.csv
+
+# Test / demo folders
+DemoDownloads/
+
+# PyInstaller build artifacts (if you package an .exe later)
+build/
+dist/
+*.spec
+
+# Editor / OS junk
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
