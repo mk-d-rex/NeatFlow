@@ -65,15 +65,24 @@ class FileOrganizer:
         return self.config["others_folder"]
 
     def _index_existing_files(self) -> None:
-        """Recursively hash files inside category folders so new duplicates are caught."""
-        root_folders = {
-            name.split("/")[0] for name in self.config["categories"].keys()
-        } | {self.config["others_folder"]}
+        """Recursively hash files inside category folders and custom paths."""
+        folders_to_scan = [
+            self.target_dir / name.split("/")[0]
+            for name in self.config["categories"].keys()
+        ]
+        folders_to_scan.append(self.target_dir / self.config["others_folder"])
 
-        for folder_name in root_folders:
-            folder = self.target_dir / folder_name
-            if not folder.exists():
+        # Also include any custom default destination paths
+        for custom_path in self.config.get("category_paths", {}).values():
+            if custom_path:
+                folders_to_scan.append(Path(custom_path))
+
+        seen_dirs = set()
+        for folder in folders_to_scan:
+            resolved = folder.resolve()
+            if resolved in seen_dirs or not folder.exists():
                 continue
+            seen_dirs.add(resolved)
             for file_path in folder.rglob("*"):
                 if file_path.is_file():
                     try:
@@ -113,7 +122,10 @@ class FileOrganizer:
             dup_dir.mkdir(parents=True, exist_ok=True)
             dest = get_unique_destination(dup_dir, file_path.name)
             original_path = file_path.resolve()
-            shutil.move(str(file_path), str(dest))
+            try:
+                shutil.move(str(file_path), str(dest))
+            except FileNotFoundError:
+                return
             self.history.log_action("DUPLICATE", original_path, dest.resolve(), file_hash, file_size)
             original_name = self.seen_hashes[file_hash].name
             self._emit(
@@ -125,14 +137,24 @@ class FileOrganizer:
 
         # Category sorting
         category = self._get_category(file_path.suffix)
-        dest_dir = self.target_dir / category
+        custom_path = self.config.get("category_paths", {}).get(category)
+        if custom_path:
+            dest_dir = Path(custom_path)
+            dest_label = str(dest_dir)
+        else:
+            dest_dir = self.target_dir / category
+            dest_label = category
+
         dest_dir.mkdir(parents=True, exist_ok=True)
         dest = get_unique_destination(dest_dir, file_path.name)
         original_path = file_path.resolve()
-        shutil.move(str(file_path), str(dest))
+        try:
+            shutil.move(str(file_path), str(dest))
+        except FileNotFoundError:
+            return
         self.seen_hashes[file_hash] = dest
         self.history.log_action("MOVED", original_path, dest.resolve(), file_hash, file_size)
-        self._emit("MOVED", f"{file_path.name} -> {category}/{dest.name}", file_size)
+        self._emit("MOVED", f"{file_path.name} -> {dest_label}/{dest.name}", file_size)
 
     def undo_last_move(self) -> Optional[dict]:
         """Restores the most recently moved or quarantined file from SQLite history."""

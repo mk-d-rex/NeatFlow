@@ -92,5 +92,8 @@
     ]
   },
   "duplicates_folder": "_Duplicates",
-  "others_folder": "Others"
+  "others_folder": "Others",
+  "category_paths": {
+    "Documents": "E:\\Documents"
+  }
 }
